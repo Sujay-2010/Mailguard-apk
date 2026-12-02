@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for MailGuard AI analysts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Display name." },
+        "email": { "type": "string", "description": "Account email address." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL." },
+        "role": { "type": "string", "enum": ["ANALYST"], "description": "Assigned role." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user security, UI, privacy, retention, and ML integration settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "themeMode": { "type": "string", "enum": ["LIGHT", "DARK", "SYSTEM"] },
+        "language": { "type": "string", "enum": ["en", "es", "fr", "de"] },
+        "notifyHighRisk": { "type": "boolean" },
+        "notifyWeeklyDigest": { "type": "boolean" },
+        "storeFullEmailBody": { "type": "boolean" },
+        "retentionDays": { "type": "integer" },
+        "mlServiceBaseUrl": { "type": "string" },
+        "threatIntelBaseUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "themeMode", "language", "notifyHighRisk", "notifyWeeklyDigest", "storeFullEmailBody", "retentionDays", "createdAt", "updatedAt"]
+    },
+    "EmailAnalysis": {
+      "title": "EmailAnalysis",
+      "description": "Saved security analysis record scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subjectPreview": { "type": "string" },
+        "senderAddress": { "type": "string" },
+        "senderDomain": { "type": "string" },
+        "bodySha256": { "type": "string" },
+        "snippet": { "type": "string" },
+        "classification": { "type": "string", "enum": ["SPAM", "HAM", "PHISHING", "SUSPICIOUS", "SCAM"] },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "spamProbability": { "type": "number" },
+        "phishingIndicators": { "type": "array" },
+        "suspiciousPhrases": { "type": "array" },
+        "urlIndicators": { "type": "array" },
+        "explanation": { "type": "string" },
+        "recommendedActions": { "type": "array" },
+        "sourceModule": { "type": "string", "enum": ["EMAIL_SCANNER", "SPAM_DETECTION", "PHISHING_INTEL", "URL_SCANNER", "ATTACHMENT_INSPECTOR", "HEADER_ANALYZER", "BULK_ANALYSIS"] },
+        "mlModelUsed": { "type": "string" },
+        "mlPredictionSimulated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subjectPreview", "senderAddress", "senderDomain", "bodySha256", "snippet", "classification", "riskLevel", "spamProbability", "phishingIndicators", "suspiciousPhrases", "urlIndicators", "explanation", "recommendedActions", "sourceModule", "mlModelUsed", "mlPredictionSimulated", "createdAt", "updatedAt"]
+    },
+    "Investigation": {
+      "title": "Investigation",
+      "description": "Security investigation workspace case scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "caseCode": { "type": "string" },
+        "analysisId": { "type": "string" },
+        "title": { "type": "string" },
+        "emailSubject": { "type": "string" },
+        "senderAddress": { "type": "string" },
+        "contentSnippet": { "type": "string" },
+        "classification": { "type": "string", "enum": ["SPAM", "HAM", "PHISHING", "SUSPICIOUS", "SCAM"] },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "evidenceIndicators": { "type": "array" },
+        "riskAssessment": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "ESCALATED", "RESOLVED", "CLOSED"] },
+        "timelineEvents": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "caseCode", "title", "emailSubject", "senderAddress", "contentSnippet", "classification", "riskLevel", "evidenceIndicators", "riskAssessment", "notes", "status", "timelineEvents", "createdAt", "updatedAt"]
+    },
+    "SecurityNotification": {
+      "title": "SecurityNotification",
+      "description": "Alert notification scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "category": { "type": "string", "enum": ["THREAT_ALERT", "SCAN_COMPLETE", "SYSTEM"] },
+        "readFlag": { "type": "boolean" },
+        "relatedAnalysisId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "severity", "category", "readFlag", "createdAt", "updatedAt"]
+    },
+    "ModelMetadata": {
+      "title": "ModelMetadata",
+      "description": "Synced Python ML model metadata and verified metrics scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "modelKey": { "type": "string" },
+        "displayName": { "type": "string" },
+        "algorithm": { "type": "string", "enum": ["LOGISTIC_REGRESSION", "MULTINOMIAL_NAIVE_BAYES", "RANDOM_FOREST"] },
+        "version": { "type": "string" },
+        "endpointUrl": { "type": "string" },
+        "metricsAvailable": { "type": "boolean" },
+        "lastTrainingDate": { "type": "string" },
+        "datasetName": { "type": "string" },
+        "datasetSize": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "precision": { "type": "number" },
+        "recall": { "type": "number" },
+        "f1Score": { "type": "number" },
+        "confusionMatrix": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "modelKey", "displayName", "algorithm", "version", "endpointUrl", "metricsAvailable", "lastTrainingDate", "datasetName", "datasetSize", "accuracy", "precision", "recall", "f1Score", "confusionMatrix", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents isolated per user."
+    },
+    "/user_preferences/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user settings, privacy, retention, and endpoint preferences."
+    },
+    "/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/EmailAnalysis" },
+      "description": "User-owned email and artifact security analysis records."
+    },
+    "/investigations/{investigationId}": {
+      "schema": { "$ref": "#/entities/Investigation" },
+      "description": "User-owned security investigation cases."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/SecurityNotification" },
+      "description": "User-owned security alerts and notifications."
+    },
+    "/model_metadata/{modelId}": {
+      "schema": { "$ref": "#/entities/ModelMetadata" },
+      "description": "User-synced external Python ML service model metadata."
+    }
+  }
+}

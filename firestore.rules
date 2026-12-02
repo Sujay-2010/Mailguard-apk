@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isStringList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isNumberList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || listVal[0] is number);
+    }
+
+    // 1. User Profiles (/users/{userId})
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.role == 'ANALYST' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 2. User Preferences (/user_preferences/{userId})
+    function isValidUserPreferences(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidId(data.userId) &&
+             data.themeMode in ['LIGHT', 'DARK', 'SYSTEM'] &&
+             data.language in ['en', 'es', 'fr', 'de'] &&
+             data.notifyHighRisk is bool &&
+             data.notifyWeeklyDigest is bool &&
+             data.storeFullEmailBody is bool &&
+             data.retentionDays is int && data.retentionDays >= 7 && data.retentionDays <= 365 &&
+             (!('mlServiceBaseUrl' in data) || (data.mlServiceBaseUrl is string && data.mlServiceBaseUrl.size() <= 300)) &&
+             (!('threatIntelBaseUrl' in data) || (data.threatIntelBaseUrl is string && data.threatIntelBaseUrl.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /user_preferences/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'themeMode', 'language', 'notifyHighRisk', 'notifyWeeklyDigest', 'storeFullEmailBody', 'retentionDays', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'themeMode', 'language', 'notifyHighRisk', 'notifyWeeklyDigest', 'storeFullEmailBody', 'retentionDays', 'mlServiceBaseUrl', 'threatIntelBaseUrl', 'createdAt', 'updatedAt']) &&
+                       isValidUserPreferences(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserPreferences(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['themeMode', 'language', 'notifyHighRisk', 'notifyWeeklyDigest', 'storeFullEmailBody', 'retentionDays', 'mlServiceBaseUrl', 'threatIntelBaseUrl', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 3. Analyses (/analyses/{analysisId})
+    function isValidAnalysis(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.subjectPreview is string && data.subjectPreview.size() <= 200 &&
+             data.senderAddress is string && data.senderAddress.size() <= 200 &&
+             data.senderDomain is string && data.senderDomain.size() <= 120 &&
+             data.bodySha256 is string && data.bodySha256.size() <= 128 &&
+             data.snippet is string && data.snippet.size() <= 2000 &&
+             data.classification in ['SPAM', 'HAM', 'PHISHING', 'SUSPICIOUS', 'SCAM'] &&
+             data.riskLevel in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+             data.spamProbability is number && data.spamProbability >= 0.0 && data.spamProbability <= 1.0 &&
+             isStringList(data.phishingIndicators, 25) &&
+             isStringList(data.suspiciousPhrases, 25) &&
+             isStringList(data.urlIndicators, 25) &&
+             data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 5000 &&
+             isStringList(data.recommendedActions, 20) &&
+             data.sourceModule in ['EMAIL_SCANNER', 'SPAM_DETECTION', 'PHISHING_INTEL', 'URL_SCANNER', 'ATTACHMENT_INSPECTOR', 'HEADER_ANALYZER', 'BULK_ANALYSIS'] &&
+             data.mlModelUsed is string && data.mlModelUsed.size() <= 100 &&
+             data.mlPredictionSimulated is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /analyses/{analysisId} {
+      allow get: if isSignedIn() && isValidId(analysisId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(analysisId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'subjectPreview', 'senderAddress', 'senderDomain', 'bodySha256', 'snippet', 'classification', 'riskLevel', 'spamProbability', 'phishingIndicators', 'suspiciousPhrases', 'urlIndicators', 'explanation', 'recommendedActions', 'sourceModule', 'mlModelUsed', 'mlPredictionSimulated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'subjectPreview', 'senderAddress', 'senderDomain', 'bodySha256', 'snippet', 'classification', 'riskLevel', 'spamProbability', 'phishingIndicators', 'suspiciousPhrases', 'urlIndicators', 'explanation', 'recommendedActions', 'sourceModule', 'mlModelUsed', 'mlPredictionSimulated', 'createdAt', 'updatedAt']) &&
+                       isValidAnalysis(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(analysisId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidAnalysis(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['explanation', 'recommendedActions', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(analysisId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Investigations (/investigations/{investigationId})
+    function isValidInvestigation(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.caseCode is string && data.caseCode.size() >= 3 && data.caseCode.size() <= 40 &&
+             (!('analysisId' in data) || (isValidId(data.analysisId))) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.emailSubject is string && data.emailSubject.size() <= 200 &&
+             data.senderAddress is string && data.senderAddress.size() <= 200 &&
+             data.contentSnippet is string && data.contentSnippet.size() <= 2000 &&
+             data.classification in ['SPAM', 'HAM', 'PHISHING', 'SUSPICIOUS', 'SCAM'] &&
+             data.riskLevel in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+             isStringList(data.evidenceIndicators, 25) &&
+             data.riskAssessment is string && data.riskAssessment.size() <= 2000 &&
+             data.notes is string && data.notes.size() <= 4000 &&
+             data.status in ['OPEN', 'IN_REVIEW', 'ESCALATED', 'RESOLVED', 'CLOSED'] &&
+             isStringList(data.timelineEvents, 30) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /investigations/{investigationId} {
+      allow get: if isSignedIn() && isValidId(investigationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(investigationId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'caseCode', 'title', 'emailSubject', 'senderAddress', 'contentSnippet', 'classification', 'riskLevel', 'evidenceIndicators', 'riskAssessment', 'notes', 'status', 'timelineEvents', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'caseCode', 'analysisId', 'title', 'emailSubject', 'senderAddress', 'contentSnippet', 'classification', 'riskLevel', 'evidenceIndicators', 'riskAssessment', 'notes', 'status', 'timelineEvents', 'createdAt', 'updatedAt']) &&
+                       isValidInvestigation(incoming()) &&
+                       (!('analysisId' in incoming()) || (
+                         exists(/databases/$(database)/documents/analyses/$(incoming().analysisId)) &&
+                         get(/databases/$(database)/documents/analyses/$(incoming().analysisId)).data.userId == request.auth.uid
+                       ));
+      allow update: if isSignedIn() &&
+                       isValidId(investigationId) &&
+                       existing().userId == request.auth.uid &&
+                       existing().status != 'CLOSED' &&
+                       isValidInvestigation(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().caseCode == existing().caseCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'status', 'riskAssessment', 'evidenceIndicators', 'timelineEvents', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(investigationId) && existing().userId == request.auth.uid;
+    }
+
+    // 5. Notifications (/notifications/{notificationId})
+    function isValidNotification(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.severity in ['INFO', 'WARNING', 'CRITICAL'] &&
+             data.category in ['THREAT_ALERT', 'SCAN_COMPLETE', 'SYSTEM'] &&
+             data.readFlag is bool &&
+             (!('relatedAnalysisId' in data) || isValidId(data.relatedAnalysisId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'title', 'message', 'severity', 'category', 'readFlag', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'message', 'severity', 'category', 'readFlag', 'relatedAnalysisId', 'createdAt', 'updatedAt']) &&
+                       isValidNotification(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidNotification(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['readFlag', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+
+    // 6. Model Metadata (/model_metadata/{modelId})
+    function isValidModelMetadata(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.modelKey is string && data.modelKey.size() >= 1 && data.modelKey.size() <= 80 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.algorithm in ['LOGISTIC_REGRESSION', 'MULTINOMIAL_NAIVE_BAYES', 'RANDOM_FOREST'] &&
+             data.version is string && data.version.size() <= 50 &&
+             data.endpointUrl is string && data.endpointUrl.size() <= 300 &&
+             data.metricsAvailable is bool &&
+             data.lastTrainingDate is string && data.lastTrainingDate.size() <= 60 &&
+             data.datasetName is string && data.datasetName.size() <= 120 &&
+             data.datasetSize is int && data.datasetSize >= 0 &&
+             data.accuracy is number && data.accuracy >= 0.0 && data.accuracy <= 1.0 &&
+             data.precision is number && data.precision >= 0.0 && data.precision <= 1.0 &&
+             data.recall is number && data.recall >= 0.0 && data.recall <= 1.0 &&
+             data.f1Score is number && data.f1Score >= 0.0 && data.f1Score <= 1.0 &&
+             isNumberList(data.confusionMatrix, 4) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /model_metadata/{modelId} {
+      allow get: if isSignedIn() && isValidId(modelId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(modelId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'modelKey', 'displayName', 'algorithm', 'version', 'endpointUrl', 'metricsAvailable', 'lastTrainingDate', 'datasetName', 'datasetSize', 'accuracy', 'precision', 'recall', 'f1Score', 'confusionMatrix', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'modelKey', 'displayName', 'algorithm', 'version', 'endpointUrl', 'metricsAvailable', 'lastTrainingDate', 'datasetName', 'datasetSize', 'accuracy', 'precision', 'recall', 'f1Score', 'confusionMatrix', 'createdAt', 'updatedAt']) &&
+                       isValidModelMetadata(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(modelId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidModelMetadata(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'version', 'endpointUrl', 'metricsAvailable', 'lastTrainingDate', 'datasetName', 'datasetSize', 'accuracy', 'precision', 'recall', 'f1Score', 'confusionMatrix', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(modelId) && existing().userId == request.auth.uid;
+    }
+  }
+}
